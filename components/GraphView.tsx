@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import ReactFlow, {
   Background,
   Controls,
@@ -239,9 +239,47 @@ function Legend() {
 // =============================================================================
 
 export default function GraphView() {
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, , onEdgesChange] = useEdgesState(initialEdges);
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNode, setSelectedNode] = useState<Node<TrelloEntityData> | null>(null);
+  const [useNeo4j, setUseNeo4j] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Load data from source
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    
+    try {
+      if (useNeo4j) {
+        const response = await fetch('/api/graph');
+        if (!response.ok) {
+          throw new Error(`Failed to fetch Neo4j data: ${response.statusText}`);
+        }
+        const data = await response.json();
+        setNodes(data.nodes || []);
+        setEdges(data.edges || []);
+      } else {
+        // Use mock data
+        setNodes(initialNodes);
+        setEdges(initialEdges);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load data');
+      console.error('Error loading graph data:', err);
+      // Fallback to mock data on error
+      setNodes(initialNodes);
+      setEdges(initialEdges);
+    } finally {
+      setLoading(false);
+    }
+  }, [useNeo4j, setNodes, setEdges]);
+
+  // Load data on mount and when source changes
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   // Handle node click with pulse effect
   const onNodeClick = useCallback(
@@ -297,6 +335,35 @@ export default function GraphView() {
 
   return (
     <>
+      {/* Data Source Toggle */}
+      <div style={{ 
+        position: 'absolute', 
+        top: '10px', 
+        right: '10px', 
+        zIndex: 1000, 
+        background: 'white', 
+        padding: '8px 12px', 
+        borderRadius: '6px',
+        border: '1px solid #ddd',
+        fontSize: '14px'
+      }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <input
+            type="checkbox"
+            checked={useNeo4j}
+            onChange={(e) => setUseNeo4j(e.target.checked)}
+            disabled={loading}
+          />
+          Use Neo4j Database
+          {loading && <span style={{ fontSize: '12px', color: '#666' }}>Loading...</span>}
+        </label>
+        {error && (
+          <div style={{ fontSize: '12px', color: '#dc2626', marginTop: '4px' }}>
+            {error}
+          </div>
+        )}
+      </div>
+
       {/* Graph Canvas */}
       <div className="graph-canvas">
         <ReactFlow
